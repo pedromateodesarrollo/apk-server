@@ -2,6 +2,24 @@
 
 Las versiones siguen [SemVer](https://semver.org/lang/es/).
 
+## 0.7.0 — 2026-11-30
+
+* **Hub: personas acotadas a unas apps**, como las llaves (`apps` en
+  `POST /v1/usuarios` y en el nuevo `PATCH /v1/usuarios/:id`; vacío = todas).
+  Para darle a un programador de un cliente el panel entero de sus apps
+  (obligatorias, retirar, borrar versiones, equipos, ajustes, firma, sus propias
+  llaves) sin que vea las demás.
+* **Una credencial acotada no administra la organización**: usuarios, correo de
+  salida y apps nuevas piden admin sin acotar. Una llave `admin` acotada ya no
+  sirve para sacar una llave sin acotar: solo ve, saca y revoca llaves de sus apps.
+* **Cambiar la firma registrada** de una app (`PATCH /v1/apps/:app` con `firma`,
+  64 hex; vacía la fija el próximo APK), también en el panel (Ajustes). Para la
+  app que pasó a otra llave cuando los equipos ya la tienen instalada.
+* Rol y apps de una persona se leen de la base en cada petición: quitarle acceso
+  (o borrarla) vale al instante, sin esperar a que venza su sesión.
+* Arreglo: `PATCH /v1/apps/:app` sin `aviso_minutos` fallaba con `aviso_minutos`.
+* Migración `0006` (`apps` en `apk.usuario`). Los clientes no cambian.
+
 ## 0.6.0 — 2026-11-26
 
 * **Hub: aviso por versión.** `aviso_minutos` al publicar (`?aviso_minutos=0`) o

@@ -30,14 +30,22 @@ class Sesion {
   final String rol;
   final Set<String> permisos;
 
-  /// Apps a las que está acotada una llave. Vacío = todas las de la
-  /// organización. Las personas del panel no se acotan.
+  /// Apps a las que está acotada la credencial (llave o persona). Vacío =
+  /// todas las de la organización.
   final Set<String> apps;
+
+  /// Acotada a unas apps: dentro de ellas puede todo lo que su rol o sus
+  /// permisos digan, pero no administra la organización.
+  bool get acotada => apps.isNotEmpty;
 
   bool get esUsuario => usuario != null;
 
   /// Una llave con permiso `admin` vale lo mismo que una persona administradora.
   bool get esAdmin => (esUsuario && rol == 'admin') || permisos.contains('admin');
+
+  /// Administra la organización entera (usuarios, correo, apps nuevas): admin
+  /// y sin acotar.
+  bool get esAdminOrg => esAdmin && !acotada;
 
   bool puede(String permiso) =>
       esUsuario || permisos.contains('admin') || permisos.contains(permiso);
@@ -50,7 +58,7 @@ class Sesion {
   bool get soloOpcional => !puede('publicar') && permisos.contains('publicar_opcional');
 
   /// Si la credencial alcanza la app [slug] (la org se mira aparte).
-  bool alcanza(String slug) => esUsuario || apps.isEmpty || apps.contains(slug);
+  bool alcanza(String slug) => apps.isEmpty || apps.contains(slug);
 
   /// Quién hizo algo, para dejarlo escrito (`usuario:3`, `llave:7`).
   String get firma => esUsuario ? 'usuario:$usuario' : 'llave:$llave';
@@ -64,8 +72,12 @@ enum Acceso {
   /// Sesión de persona (JWT del panel) o llave con permiso `admin`.
   usuario,
 
-  /// Persona con rol admin, o llave con permiso `admin`.
+  /// Persona con rol admin, o llave con permiso `admin`. Si está acotada, la
+  /// ruta tiene que mirar que la app (o la llave) sea de las suyas.
   admin,
+
+  /// Admin sin acotar: lo de la organización entera.
+  adminOrg,
 
   /// Persona o llave de API. Es lo que usa publicar.
   cualquiera,
@@ -103,6 +115,30 @@ class Peticion {
   }
 
   int enteroParam(String clave) => int.tryParse(params[clave] ?? '') ?? 0;
+
+  /// Las apps que pide el cuerpo (`apps`), si todas son de la organización y
+  /// quien llama las alcanza. Vacío = todas, y eso solo lo da quien no está
+  /// acotado. `null` si alguna sobra: ver [appsAjenas].
+  Future<Set<String>?> appsDeLaOrg() async {
+    final apps = ((cuerpo['apps'] as List?) ?? const [])
+        .map((x) => x.toString().trim())
+        .where((x) => x.isNotEmpty)
+        .toSet();
+    if (apps.isEmpty) return s.acotada ? null : apps;
+    final propias = (await bd.filas(
+      'select slug from apk.app where org = @o and slug = any(@s)',
+      {'o': s.org, 's': apps.toList()},
+    ))
+        .map((f) => f['slug'] as String)
+        .where(s.alcanza)
+        .toSet();
+    return apps.difference(propias).isEmpty ? apps : null;
+  }
+
+  Respuesta appsAjenas() => Respuesta.falla(400, 'app_desconocida',
+      s.acotada
+          ? 'Solo puedes dar acceso a tus apps: ${s.apps.join(", ")}'
+          : 'Alguna de esas apps no es de tu organización');
 
   /// IP de quien llama. Detrás de nginx, la que él dice en `X-Real-IP`.
   String get ip =>
@@ -274,7 +310,8 @@ class Servidor {
         );
         return;
       }
-      if (r.acceso == Acceso.admin && !sesion.esAdmin) {
+      if ((r.acceso == Acceso.admin && !sesion.esAdmin) ||
+          (r.acceso == Acceso.adminOrg && !sesion.esAdminOrg)) {
         await _escribe(
           pet,
           Respuesta.falla(403, 'requiere_admin', 'Hace falta rol de administrador'),
@@ -345,10 +382,18 @@ class Servidor {
     final usuario = carga['sub'];
     final org = carga['org'];
     if (usuario is! int || org is! int) return null;
+    // Rol y apps se leen de la base, no del token: un cambio (o un borrado)
+    // vale desde la petición siguiente, sin esperar a que el token venza.
+    final u = await bd.fila(
+      'select rol, apps from apk.usuario where id = @u and org = @o',
+      {'u': usuario, 'o': org},
+    );
+    if (u == null) return null;
     return Sesion(
       org: org,
       usuario: usuario,
-      rol: carga['rol']?.toString() ?? 'editor',
+      rol: u['rol'] as String,
+      apps: ((u['apps'] as List?) ?? const []).map((a) => a.toString()).toSet(),
     );
   }
 

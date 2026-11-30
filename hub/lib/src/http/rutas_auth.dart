@@ -213,10 +213,10 @@ void registraRutasAuth(Servidor s) {
 
   s.ruta('GET', '/v1/yo', (p) async {
     if (!p.s.esUsuario) {
-      return Respuesta.ok({'org': p.s.org, 'llave': p.s.llave, 'rol': 'api'});
+      return Respuesta.ok({'org': p.s.org, 'llave': p.s.llave, 'rol': 'api', 'apps': p.s.apps.toList()});
     }
     final u = await p.bd.fila(
-      '''select u.id, u.correo, u.nombre, u.rol, u.org, o.nombre as organizacion
+      '''select u.id, u.correo, u.nombre, u.rol, u.org, u.apps, o.nombre as organizacion
            from apk.usuario u join apk.org o on o.id = u.org
           where u.id = @i''',
       {'i': p.s.usuario},
@@ -226,14 +226,14 @@ void registraRutasAuth(Servidor s) {
 
   s.ruta('GET', '/v1/usuarios', (p) async {
     final r = await p.bd.filas(
-      '''select id, correo, nombre, rol, creado, ultimo_acceso,
+      '''select id, correo, nombre, rol, apps, creado, ultimo_acceso,
                 clave_hash is not null as activo,
                 invitacion_vence
            from apk.usuario where org = @o order by id''',
       {'o': p.s.org},
     );
     return Respuesta.ok({'usuarios': r});
-  }, acceso: Acceso.admin);
+  }, acceso: Acceso.adminOrg);
 
   // Invitar: la persona queda dada de alta sin clave, y lo que se devuelve es
   // el enlace (una sola vez: se guarda hasheado). Si la organización tiene
@@ -250,15 +250,18 @@ void registraRutasAuth(Servidor s) {
     if (await _correoOcupado(p.bd, correo)) {
       return Respuesta.falla(409, 'correo_en_uso', 'Ese correo ya tiene cuenta');
     }
+    final apps = await p.appsDeLaOrg();
+    if (apps == null) return p.appsAjenas();
     final u = await p.bd.fila(
-      '''insert into apk.usuario (org, correo, nombre, rol)
-         values (@o, @c, @n, @r)
-         returning id, correo, nombre, rol, creado''',
+      '''insert into apk.usuario (org, correo, nombre, rol, apps)
+         values (@o, @c, @n, @r, @apps)
+         returning id, correo, nombre, rol, apps, creado''',
       {
         'o': p.s.org,
         'c': correo,
         'n': p.texto('nombre', porDefecto: correo.split('@').first),
         'r': rol,
+        'apps': apps.toList(),
       },
     );
     final token = await nuevaInvitacion(p.bd, u!['id'] as int);
@@ -268,7 +271,37 @@ void registraRutasAuth(Servidor s) {
       'enlace': enlace,
       'envio': await _mandaInvitacion(p, correo, '${u['nombre']}', enlace),
     });
-  }, acceso: Acceso.admin);
+  }, acceso: Acceso.adminOrg);
+
+  // Cambiar el rol o las apps de una persona (apps vacía = todas).
+  s.ruta('PATCH', '/v1/usuarios/:id', (p) async {
+    final id = p.enteroParam('id');
+    final u = await p.bd.fila(
+      'select id, rol, apps from apk.usuario where id = @i and org = @o',
+      {'i': id, 'o': p.s.org},
+    );
+    if (u == null) return Respuesta.falla(404, 'no_encontrado', '');
+    final rol = p.cuerpo.containsKey('rol') ? p.texto('rol') : u['rol'] as String;
+    if (rol != 'admin' && rol != 'editor') {
+      return Respuesta.falla(400, 'rol_invalido', 'El rol es admin o editor');
+    }
+    if (id == p.s.usuario && (rol != 'admin' || (p.cuerpo['apps'] as List? ?? const []).isNotEmpty)) {
+      return Respuesta.falla(400, 'no_te_quites', 'No puedes quitarte la administración a ti mismo');
+    }
+    var apps = ((u['apps'] as List?) ?? const []).map((a) => '$a').toSet();
+    if (p.cuerpo.containsKey('apps')) {
+      final pedidas = await p.appsDeLaOrg();
+      if (pedidas == null) return p.appsAjenas();
+      apps = pedidas;
+    }
+    final r = await p.bd.fila(
+      '''update apk.usuario set rol = @r, apps = @apps where id = @i
+         returning id, correo, nombre, rol, apps''',
+      {'i': id, 'r': rol, 'apps': apps.toList()},
+    );
+    log.info('auth', 'usuario $id: rol $rol, apps ${apps.isEmpty ? 'todas' : apps.join(',')} (por ${p.s.firma})');
+    return Respuesta.ok(r);
+  }, acceso: Acceso.adminOrg);
 
   // Otro enlace para la misma persona (el anterior venció o se perdió). Sirve
   // también para que alguien que olvidó su clave la ponga de nuevo. Con correo
@@ -293,7 +326,7 @@ void registraRutasAuth(Servidor s) {
         claveNueva: u['activo'] == true,
       ),
     });
-  }, acceso: Acceso.admin);
+  }, acceso: Acceso.adminOrg);
 
   s.ruta('POST', '/v1/usuarios/:id/clave', (p) async {
     final id = p.enteroParam('id');
@@ -331,7 +364,7 @@ void registraRutasAuth(Servidor s) {
       {'i': id, 'o': p.s.org},
     );
     return Respuesta.vacio();
-  }, acceso: Acceso.admin);
+  }, acceso: Acceso.adminOrg);
 }
 
 /// Crea una organización con un slug libre. Devuelve su id.
@@ -535,6 +568,7 @@ Map<String, Object?> _conToken(Map<String, Object?> u, String secreto) => {
         'nombre': u['nombre'],
         'rol': u['rol'],
         'org': u['org'],
+        'apps': u['apps'] ?? const [],
       },
     };
 

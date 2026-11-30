@@ -252,7 +252,7 @@ Las apps de la organización, con su última versión, espacio y equipos (vistos
 
 ### `POST /v1/apps`
 
-*Acceso: admin*
+*Acceso: admin de la organización*
 
 Crea una app. El `slug` es global en el hub (va en las URL públicas) y no se cambia. Una app por `applicationId`: dos sabores con distinto paquete son dos apps.
 
@@ -267,7 +267,7 @@ Crea una app. El `slug` es global en el hub (va en las URL públicas) y no se ca
 
 *Acceso: admin*
 
-Cambia `nombre` o `descripcion`.
+Cambia `nombre`, `descripcion`, `aviso_minutos` o `firma`. `firma` es el SHA-256 del certificado (64 hex, el que da `apksigner verify --print-certs`; se aceptan los `:`): desde ahí solo entran APK firmados con esa llave. Sirve cuando la app pasó a otra llave y los equipos ya la tienen instalada. Vacía, la fija el próximo APK.
 
 ### `PUT /v1/apps/:app/icono`
 
@@ -335,17 +335,23 @@ Si el hub y su base contestan. `recuperar` es verdadero si alguna organización 
 
 ### `POST /v1/usuarios`
 
-*Acceso: admin*
+*Acceso: admin de la organización*
 
-Invita a una persona (`correo`, `nombre`, `rol`: `admin` o `editor`). Devuelve `enlace`, de un solo uso y por 7 días, para que ponga su clave. Si la organización tiene correo de salida, además se lo manda; `envio` dice qué pasó: `null` sin correo de salida (el enlace se comparte a mano), `{enviado: true, para}` o `{enviado: false, error, detalle}` (el enlace sirve igual).
+Invita a una persona (`correo`, `nombre`, `rol`: `admin` o `editor`, y `apps`: lista de apps a las que queda acotada; vacía = todas). Una persona acotada ve y administra solo esas apps (con rol `admin`: también ajustes, firma, borrar versiones y sus propias llaves, acotadas a esas apps), y no administra la organización (usuarios, correo de salida, apps nuevas: *admin de la organización*, es decir admin sin acotar). Devuelve `enlace`, de un solo uso y por 7 días, para que ponga su clave. Si la organización tiene correo de salida, además se lo manda; `envio` dice qué pasó: `null` sin correo de salida (el enlace se comparte a mano), `{enviado: true, para}` o `{enviado: false, error, detalle}` (el enlace sirve igual).
 
 ```json
 { "id": 7, "correo": "ana@ejemplo.com", …, "enlace": "https://TU-HUB/#/activar/…", "envio": { "enviado": true, "para": "ana@ejemplo.com" } }
 ```
 
+### `PATCH /v1/usuarios/:id`
+
+*Acceso: admin de la organización*
+
+Cambia `rol` y `apps` de una persona. Vale desde su petición siguiente (rol y apps se leen de la base, no del token).
+
 ### `POST /v1/usuarios/:id/invitacion`
 
-*Acceso: admin*
+*Acceso: admin de la organización*
 
 Otro enlace para la misma persona (el anterior deja de servir). También sirve para que ponga una clave nueva. Devuelve `enlace` y `envio`, como al invitar.
 
@@ -371,7 +377,7 @@ Revoca una llave. La fila se queda: explica quién publicó qué.
 
 ### `GET /v1/org/correo`
 
-*Acceso: admin*
+*Acceso: admin de la organización*
 
 El correo de salida de la organización, sin la clave: `clave_puesta` dice si hay una. Con él salen las invitaciones y los enlaces de «¿Olvidaste tu clave?».
 
@@ -381,7 +387,7 @@ El correo de salida de la organización, sin la clave: `clave_puesta` dice si ha
 
 ### `PUT /v1/org/correo`
 
-*Acceso: admin*
+*Acceso: admin de la organización*
 
 Guarda el correo de salida. La clave no vuelve nunca; si no viene, o viene vacía, se queda la que estaba. `{"quitar": true}` lo borra. Devuelve lo mismo que el `GET`.
 

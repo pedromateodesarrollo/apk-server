@@ -9,6 +9,9 @@ const error = ref('')
 const correo = ref('')
 const nombre = ref('')
 const rol = ref('editor')
+// Acotar a unas apps: ninguna marcada = todas (ver migración 0006 del hub).
+const apps = ref([])
+const alcance = ref([])
 const enlace = ref(null)
 const confirmando = ref(null)
 const copiado = ref(false)
@@ -16,6 +19,7 @@ const copiado = ref(false)
 async function carga() {
   try {
     usuarios.value = (await api.get('/v1/usuarios')).usuarios
+    if (!apps.value.length) apps.value = (await api.get('/v1/apps')).apps
     error.value = ''
   } catch (e) {
     error.value = e.message
@@ -24,7 +28,7 @@ async function carga() {
 
 async function invita() {
   try {
-    const u = await api.post('/v1/usuarios', { correo: correo.value, nombre: nombre.value, rol: rol.value })
+    const u = await api.post('/v1/usuarios', { correo: correo.value, nombre: nombre.value, rol: rol.value, apps: alcance.value })
     enlace.value = { correo: u.correo, enlace: u.enlace, envio: u.envio }
     correo.value = ''
     nombre.value = ''
@@ -110,16 +114,24 @@ onMounted(carga)
         </select>
       </div>
     </div>
+    <label>Apps <span class="apagado">(ninguna marcada = todas; con alguna, administra solo esas y no ve usuarios ni la organización)</span></label>
+    <div style="display: flex; flex-wrap: wrap; gap: 4px 16px">
+      <label v-for="a in apps" :key="a.slug" style="display: flex; gap: 6px; align-items: center; font-weight: 400; margin: 0">
+        <input type="checkbox" :value="a.slug" v-model="alcance" style="width: auto" />
+        <code>{{ a.slug }}</code>
+      </label>
+    </div>
     <button class="boton" style="margin-top: 14px" :disabled="!correo" @click="invita">Invitar</button>
   </div>
 
   <table class="tarjetas">
-    <thead><tr><th>Correo</th><th>Nombre</th><th>Rol</th><th>Estado</th><th></th></tr></thead>
+    <thead><tr><th>Correo</th><th>Nombre</th><th>Rol</th><th>Apps</th><th>Estado</th><th></th></tr></thead>
     <tbody>
       <tr v-for="u in usuarios" :key="u.id">
         <td data-t="Correo">{{ u.correo }}</td>
         <td data-t="Nombre">{{ u.nombre }}</td>
         <td data-t="Rol" class="apagado">{{ u.rol }}</td>
+        <td data-t="Apps" class="apagado" style="font-size: 13px">{{ (u.apps || []).length ? u.apps.join(', ') : 'todas' }}</td>
         <td data-t="Estado" class="apagado" style="font-size: 13px">
           <template v-if="u.activo">entró {{ hace(u.ultimo_acceso) }}</template>
           <template v-else>invitado, sin entrar todavía</template>

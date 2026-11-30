@@ -32,9 +32,12 @@ const app = computed(() => (seccion.value === 'app' ? partes.value[1] : ''))
 
 const secciones = computed(() => [
   ['apps', 'Apps'],
-  ...(yo.value?.rol === 'admin'
-    ? [['llaves', 'Llaves de API'], ['usuarios', 'Usuarios'], ['organizacion', 'Organización']]
-    : []),
+  // Acotado a unas apps: sus llaves sí; usuarios y organización, no.
+  ...(yo.value?.rol !== 'admin'
+    ? []
+    : yo.value?.apps?.length
+      ? [['llaves', 'Llaves de API']]
+      : [['llaves', 'Llaves de API'], ['usuarios', 'Usuarios'], ['organizacion', 'Organización']]),
   ['cuenta', 'Mi cuenta'],
 ])
 
@@ -174,10 +177,10 @@ function sale() {
 
     <main class="contenido">
       <p class="apagado" style="font-size: 14px; margin-bottom: 14px">
-        {{ yo.organizacion }} · {{ yo.correo }} ({{ yo.rol }})
+        {{ yo.organizacion }} · {{ yo.correo }} ({{ yo.rol }}{{ yo.apps?.length ? `, solo ${yo.apps.join(', ')}` : '' }})
       </p>
       <AppDetalle v-if="app" :key="app" :slug="app" :yo="yo" />
-      <Llaves v-else-if="seccion === 'llaves'" />
+      <Llaves v-else-if="seccion === 'llaves'" :yo="yo" />
       <Usuarios v-else-if="seccion === 'usuarios'" :yo="yo" />
       <Organizacion v-else-if="seccion === 'organizacion'" :yo="yo" />
       <Cuenta v-else-if="seccion === 'cuenta'" :yo="yo" />

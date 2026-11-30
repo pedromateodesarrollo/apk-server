@@ -656,4 +656,73 @@ void main() {
     expect((st, d['error']), (429, 'demasiados_intentos'));
     expect(d['mensaje'], contains('un minuto'));
   });
+
+  // ------------------------------------------------ acotados a unas apps (0.7.0)
+
+  test('admin acotado: todo sobre sus apps (firma, llaves), nada de la organización', () async {
+    var (st, d) = await pide('POST', '/v1/apps', json: {'slug': 'del-cliente', 'nombre': 'Del cliente'}, token: llave);
+    expect(st, 201);
+    Uint8List de(int build, Uint8List cert) => apk(build, paquete: 'com.cliente.app', cert: cert);
+    (st, d) = await pide('POST', '/v1/apps/del-cliente/versiones', cuerpo: de(1, certA), token: llave);
+    expect(st, 201, reason: '$d');
+
+    // La persona del cliente: admin, solo de su app.
+    final (id, _) = await persona('programador@cliente.test', 'admin');
+    (st, d) = await pide('PATCH', '/v1/usuarios/$id', json: {'apps': ['del-cliente', 'no-existe']}, token: llave);
+    expect((st, d['error']), (400, 'app_desconocida'));
+    (st, d) = await pide('PATCH', '/v1/usuarios/$id', json: {'apps': ['del-cliente']}, token: llave);
+    expect(st, 200, reason: '$d');
+    expect(d['apps'], ['del-cliente']);
+    final yo = Seguridad.firmaJwt({'sub': id, 'org': org, 'rol': 'admin'}, 'secreto-de-prueba');
+
+    (st, d) = await pide('GET', '/v1/apps', token: yo);
+    expect([for (final a in d['apps'] as List) a['slug']], ['del-cliente']);
+    (st, d) = await pide('GET', '/v1/apps/inventario/versiones', token: yo);
+    expect(st, 404, reason: 'una app ajena no existe para él');
+    (st, d) = await pide('GET', '/v1/yo', token: yo);
+    expect(d['apps'], ['del-cliente']);
+
+    // Lo de la organización, no.
+    for (final (m, r) in [('GET', '/v1/usuarios'), ('POST', '/v1/apps'), ('GET', '/v1/org/correo')]) {
+      (st, d) = await pide(m, r, json: m == 'GET' ? null : {'slug': 'x', 'nombre': 'x'}, token: yo);
+      expect((st, d['error']), (403, 'requiere_admin'), reason: '$m $r');
+    }
+
+    // La firma registrada: la cambia, y desde ahí entra solo la nueva.
+    (st, d) = await pide('POST', '/v1/apps/del-cliente/versiones', cuerpo: de(2, certB), token: yo);
+    expect((st, d['error']), (409, 'firma_distinta'));
+    (st, d) = await pide('PATCH', '/v1/apps/del-cliente', json: {'firma': 'zz'}, token: yo);
+    expect((st, d['error']), (400, 'firma_invalida'));
+    (st, d) = await pide('PATCH', '/v1/apps/del-cliente', json: {'firma': sha256.convert(certB).toString().toUpperCase()}, token: yo);
+    expect(st, 200, reason: '$d');
+    (st, d) = await pide('POST', '/v1/apps/del-cliente/versiones?requerido=1', cuerpo: de(2, certB), token: yo);
+    expect(st, 201, reason: '$d');
+    (st, d) = await pide('PATCH', '/v1/apps/inventario', json: {'firma': ''}, token: yo);
+    expect(st, 404);
+
+    // Llaves: solo acotadas a sus apps, y solo ve esas.
+    (st, d) = await pide('POST', '/v1/llaves', json: {'nombre': 'todo', 'permisos': ['admin']}, token: yo);
+    expect((st, d['error']), (400, 'app_desconocida'), reason: 'una llave sin acotar valdría para todas');
+    (st, d) = await pide('POST', '/v1/llaves', json: {'nombre': 'x', 'apps': ['inventario']}, token: yo);
+    expect((st, d['error']), (400, 'app_desconocida'));
+    (st, d) = await pide('POST', '/v1/llaves',
+        json: {'nombre': 'ci del cliente', 'permisos': ['admin'], 'apps': ['del-cliente']}, token: yo);
+    expect(st, 201, reason: '$d');
+    final suya = d['llave'] as String;
+    (st, d) = await pide('GET', '/v1/llaves', token: yo);
+    expect([for (final l in d['llaves'] as List) l['nombre']], ['ci del cliente']);
+    (st, d) = await pide('GET', '/v1/usuarios', token: suya);
+    expect(st, 403, reason: 'una llave admin acotada tampoco administra la organización');
+    (st, d) = await pide('PATCH', '/v1/apps/del-cliente/versiones/2', json: {'requerido': false}, token: suya);
+    expect(st, 200, reason: '$d');
+
+    // Quitarle las apps vale desde la petición siguiente; borrarlo, también.
+    (st, d) = await pide('PATCH', '/v1/usuarios/$id', json: {'apps': [], 'rol': 'editor'}, token: llave);
+    expect(st, 200);
+    (st, d) = await pide('GET', '/v1/apps', token: yo);
+    expect((d['apps'] as List).length, greaterThan(1));
+    (st, d) = await pide('DELETE', '/v1/usuarios/$id', token: llave);
+    (st, d) = await pide('GET', '/v1/apps', token: yo);
+    expect(st, 401);
+  });
 }

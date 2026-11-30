@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { api, hace } from '../api.js'
 
+const props = defineProps({ yo: Object })
 const llaves = ref([])
 const apps = ref([])
 const error = ref('')
@@ -85,7 +86,7 @@ onMounted(carga)
       </label>
     </div>
 
-    <label>Apps <span class="apagado">(ninguna marcada = todas)</span></label>
+    <label>Apps <span class="apagado">{{ props.yo?.apps?.length ? '(marca al menos una de las tuyas)' : '(ninguna marcada = todas)' }}</span></label>
     <div style="display: flex; flex-wrap: wrap; gap: 4px 16px">
       <label v-for="a in apps" :key="a.slug" style="display: flex; gap: 6px; align-items: center; font-weight: 400; margin: 0">
         <input type="checkbox" :value="a.slug" v-model="alcance" style="width: auto" />

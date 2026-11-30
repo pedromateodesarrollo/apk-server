@@ -225,6 +225,25 @@ async function subeIcono(e) {
   }
 }
 
+// Cambiar la firma registrada: cuando la app pasó a otra llave y los equipos
+// ya tienen instalada la firmada con ella.
+const firmaNueva = ref('')
+async function cambiaFirma() {
+  if (confirmando.value !== 'firma') {
+    confirmando.value = 'firma'
+    setTimeout(() => (confirmando.value === 'firma' ? (confirmando.value = null) : null), 4000)
+    return
+  }
+  try {
+    await api.patch(`/v1/apps/${props.slug}`, { firma: firmaNueva.value })
+    firmaNueva.value = ''
+    confirmando.value = null
+    await carga()
+  } catch (e) {
+    error.value = e.message
+  }
+}
+
 async function quitaIcono() {
   await api.del(`/v1/apps/${props.slug}/icono`)
   await carga()
@@ -481,6 +500,16 @@ onMounted(carga)
         <div class="mono">{{ app.paquete || 'todavía no hay versiones' }}</div>
         <label>Firma (sha256 del certificado)</label>
         <div class="mono">{{ app.firma || '—' }}</div>
+        <label>Cambiar la firma</label>
+        <p style="margin-top: 0">
+          Solo si la app pasó a otra llave y los equipos ya tienen instalada la firmada con ella (Android no deja
+          actualizar con otra firma). Es el SHA-256 que da <span class="mono">apksigner verify --print-certs</span>.
+          Vacía: la fija el próximo APK.
+        </p>
+        <input v-model="firmaNueva" class="mono" placeholder="64 caracteres hex" />
+        <button class="boton chico" style="margin-top: 10px" :class="confirmando === 'firma' ? 'peligro' : 'suave'" @click="cambiaFirma">
+          {{ confirmando === 'firma' ? '¿Seguro? Solo entrará la nueva' : 'Cambiar la firma' }}
+        </button>
       </div>
 
       <div class="tarjeta" style="max-width: 560px">

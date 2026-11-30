@@ -16,7 +16,7 @@ final slugValido = RegExp(r'^[a-z0-9][a-z0-9-]{0,62}$');
 Future<Map<String, Object?>?> appPorSlug(Bd bd, String slug) {
   if (!slugValido.hasMatch(slug)) return Future.value(null);
   return bd.fila(
-    '''select id, org, slug, nombre, descripcion, paquete, firma, plataforma,
+    '''select id, org, slug, nombre, descripcion, paquete, firma, plataforma, aviso_minutos,
               icono is not null as tiene_icono, creado
          from apk.app where slug = @s''',
     {'s': slug},

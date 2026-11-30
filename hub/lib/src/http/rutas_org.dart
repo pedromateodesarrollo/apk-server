@@ -14,7 +14,7 @@ void registraRutasOrg(Servidor s) {
   s.ruta('GET', '/v1/org/correo', (p) async {
     final c = await correoDeOrg(p.bd, p.s.org);
     return Respuesta.ok(c?.publico() ?? {'configurado': false});
-  }, acceso: Acceso.admin);
+  }, acceso: Acceso.adminOrg);
 
   // Si la clave no viene, o viene vacía, se queda la que estaba: el panel no
   // la tiene para mandarla de vuelta. `{quitar: true}` lo borra.
@@ -55,7 +55,7 @@ void registraRutasOrg(Servidor s) {
       {'c': jsonEncode(c.aJson()), 'o': p.s.org},
     );
     return Respuesta.ok(c.publico());
-  }, acceso: Acceso.admin);
+  }, acceso: Acceso.adminOrg);
 
   // Manda un correo de prueba a quien lo pide: si llega, las invitaciones y
   // los enlaces de clave nueva también llegarán. Si no, dice qué contestó el
@@ -84,7 +84,7 @@ void registraRutasOrg(Servidor s) {
       return Respuesta.falla(502, e.codigo, e.detalle);
     }
     return Respuesta.ok({'enviado': true, 'para': para});
-  }, acceso: Acceso.admin);
+  }, acceso: Acceso.adminOrg);
 }
 
 /// El correo de salida de [org], o null si no tiene (o le falta algo para

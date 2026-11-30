@@ -56,7 +56,7 @@ onMounted(carga)
 <template>
   <div class="cabecera-seccion">
     <h2>Apps</h2>
-    <button v-if="props.yo.rol === 'admin' && !creando" class="boton chico" @click="creando = true">
+    <button v-if="props.yo.rol === 'admin' && !props.yo.apps?.length && !creando" class="boton chico" @click="creando = true">
       Nueva app
     </button>
   </div>

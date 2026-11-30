@@ -93,7 +93,7 @@ void registraRutasApps(Servidor s, Almacen almacen, Avisos avisos) {
     );
     log.info('apps', 'app nueva: $slug (org ${p.s.org})');
     return Respuesta.creado(app);
-  }, acceso: Acceso.admin);
+  }, acceso: Acceso.adminOrg);
 
   s.ruta('PATCH', '/v1/apps/:app', (p) async {
     final app = await propia(p);
@@ -104,16 +104,32 @@ void registraRutasApps(Servidor s, Almacen almacen, Avisos avisos) {
     if (aviso == null || aviso < 0 || aviso > 240) {
       return Respuesta.falla(400, 'aviso_minutos', 'aviso_minutos va de 0 (sin aviso) a 240');
     }
+    // La firma registrada (SHA-256 del certificado, 64 hex). Cambiarla es para
+    // cuando la app pasa a otra llave y los equipos ya se reinstalaron con ella:
+    // desde ahí solo se aceptan APK con la nueva. Vacía = la fija el próximo APK.
+    var firma = app['firma'] as String?;
+    if (p.cuerpo.containsKey('firma')) {
+      final f = p.texto('firma').toLowerCase().replaceAll(':', '');
+      if (f.isNotEmpty && !RegExp(r'^[0-9a-f]{64}$').hasMatch(f)) {
+        return Respuesta.falla(400, 'firma_invalida',
+            'La firma es el SHA-256 del certificado: 64 caracteres hex (apksigner verify --print-certs)');
+      }
+      firma = f.isEmpty ? null : f;
+    }
     final r = await p.bd.fila(
-      '''update apk.app set nombre = @n, descripcion = @d, aviso_minutos = @m where id = @i
-         returning slug, nombre, descripcion, aviso_minutos''',
+      '''update apk.app set nombre = @n, descripcion = @d, aviso_minutos = @m, firma = @f where id = @i
+         returning slug, nombre, descripcion, aviso_minutos, firma''',
       {
         'i': app['id'],
         'n': nombre,
         'd': p.cuerpo.containsKey('descripcion') ? p.texto('descripcion') : app['descripcion'],
         'm': aviso,
+        'f': firma,
       },
     );
+    if (firma != app['firma']) {
+      log.info('apps', '${app['slug']}: firma ${app['firma'] ?? '-'} → ${firma ?? '-'} (por ${p.s.firma})');
+    }
     return Respuesta.ok(r);
   }, acceso: Acceso.admin);
 
