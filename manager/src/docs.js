@@ -231,6 +231,8 @@ export const puntos = [
       ['requerido', '1', '', 'Obligatoria: nadie se queda por debajo de esta build.'],
       ['build', 'entero', '', 'Opcional: si se da y no es la del APK, se rechaza.'],
       ['version', 'texto', '', 'Opcional: igual, contra el `versionName`.'],
+      ['aviso_minutos', '0–240', '', 'Opcional: la cuenta regresiva de **esta** versión, en lugar de la de la app (p. ej. `0` para un arreglo urgente).'],
+      ['mudanza', 'URL', '', '**Versión puente** a otro hub (solo llave `admin`). El APK pregunta ya a ese hub (`apkServerHub`) y se acepta aquí si ese hub ya sirve **el mismo APK** (mismo sha256: mismo paquete y misma firma). Los equipos lo instalan desde aquí y desde entonces le preguntan al otro.'],
     ],
     ejemplo: `curl -X POST "https://TU-HUB/v1/apps/inventario/versiones?build=84&notas=Arreglos" \\
   -H "authorization: Bearer cak_..." \\
@@ -274,6 +276,7 @@ export const puntos = [
       ['notas', 'texto', 'no', ''],
       ['requerido', 'booleano', 'no', ''],
       ['retirada', 'booleano', 'no', ''],
+      ['aviso_minutos', 'entero o null', 'no', '0–240 para esta versión; `null` vuelve al de la app.'],
     ],
   },
   {
@@ -303,7 +306,7 @@ export const puntos = [
     grupo: 'Apps',
     metodo: 'POST',
     ruta: '/v1/apps',
-    acceso: 'admin',
+    acceso: 'admin de la organización',
     resumen:
       'Crea una app. El `slug` es global en el hub (va en las URL públicas) y no se cambia. Una ' +
       'app por `applicationId`: dos sabores con distinto paquete son dos apps.',
@@ -319,7 +322,10 @@ export const puntos = [
     metodo: 'PATCH',
     ruta: '/v1/apps/:app',
     acceso: 'admin',
-    resumen: 'Cambia `nombre` o `descripcion`.',
+    resumen:
+      'Cambia `nombre`, `descripcion`, `aviso_minutos` o `firma`. `firma` es el SHA-256 del certificado (64 hex, ' +
+      'el que da `apksigner verify --print-certs`; se aceptan los `:`): desde ahí solo entran APK firmados con esa ' +
+      'llave. Sirve cuando la app pasó a otra llave y los equipos ya la tienen instalada. Vacía, la fija el próximo APK.',
   },
   {
     grupo: 'Apps',
@@ -397,9 +403,12 @@ export const puntos = [
     grupo: 'Usuarios y llaves',
     metodo: 'POST',
     ruta: '/v1/usuarios',
-    acceso: 'admin',
+    acceso: 'admin de la organización',
     resumen:
-      'Invita a una persona (`correo`, `nombre`, `rol`: `admin` o `editor`). Devuelve `enlace`, ' +
+      'Invita a una persona (`correo`, `nombre`, `rol`: `admin` o `editor`, y `apps`: lista de apps a las que ' +
+      'queda acotada; vacía = todas). Una persona acotada ve y administra solo esas apps (con rol `admin`: también ' +
+      'ajustes, firma, borrar versiones y sus propias llaves, acotadas a esas apps), y no administra la organización ' +
+      '(usuarios, correo de salida, apps nuevas: *admin de la organización*, es decir admin sin acotar). Devuelve `enlace`, ' +
       'de un solo uso y por 7 días, para que ponga su clave. Si la organización tiene correo de ' +
       'salida, además se lo manda; `envio` dice qué pasó: `null` sin correo de salida (el enlace ' +
       'se comparte a mano), `{enviado: true, para}` o `{enviado: false, error, detalle}` (el ' +
@@ -408,9 +417,17 @@ export const puntos = [
   },
   {
     grupo: 'Usuarios y llaves',
+    metodo: 'PATCH',
+    ruta: '/v1/usuarios/:id',
+    acceso: 'admin de la organización',
+    resumen:
+      'Cambia `rol` y `apps` de una persona. Vale desde su petición siguiente (rol y apps se leen de la base, no del token).',
+  },
+  {
+    grupo: 'Usuarios y llaves',
     metodo: 'POST',
     ruta: '/v1/usuarios/:id/invitacion',
-    acceso: 'admin',
+    acceso: 'admin de la organización',
     resumen:
       'Otro enlace para la misma persona (el anterior deja de servir). También sirve para que ' +
       'ponga una clave nueva. Devuelve `enlace` y `envio`, como al invitar.',
@@ -446,7 +463,7 @@ export const puntos = [
     grupo: 'Organización',
     metodo: 'GET',
     ruta: '/v1/org/correo',
-    acceso: 'admin',
+    acceso: 'admin de la organización',
     resumen:
       'El correo de salida de la organización, sin la clave: `clave_puesta` dice si hay una. ' +
       'Con él salen las invitaciones y los enlaces de «¿Olvidaste tu clave?».',
@@ -459,7 +476,7 @@ export const puntos = [
     grupo: 'Organización',
     metodo: 'PUT',
     ruta: '/v1/org/correo',
-    acceso: 'admin',
+    acceso: 'admin de la organización',
     resumen:
       'Guarda el correo de salida. La clave no vuelve nunca; si no viene, o viene vacía, se queda ' +
       'la que estaba. `{"quitar": true}` lo borra. Devuelve lo mismo que el `GET`.',
@@ -494,6 +511,11 @@ export const errores = [
   [409, '`paquete_distinto`', 'El APK es de otro `applicationId` que la app.'],
   [409, '`app_distinta`', 'El manifiesto del APK dice que es de otra app (`apkServerApp`).'],
   [409, '`hub_distinto`', 'El manifiesto del APK pregunta a otro hub (`apkServerHub`).'],
+  [400, '`mudanza`', '`mudanza` no es una dirección https, o es este mismo hub.'],
+  [409, '`mudanza_hub`', 'El APK no pregunta al hub de `mudanza`.'],
+  [409, '`mudanza_sin_apk`', 'El hub de `mudanza` no sirve ese mismo APK: publícalo allá primero.'],
+  [400, '`aviso_minutos`', 'Fuera de 0–240.'],
+  [400, '`firma_invalida`', 'La firma no es un SHA-256 en hex (64 caracteres).'],
   [409, '`firma_distinta`', 'El APK está firmado con otra llave: los equipos no podrían actualizar.'],
   [409, '`build_repetida`', 'Esa build ya está publicada con otro APK.'],
   [410, '`retirada`', 'Se pidió el APK de una versión retirada.'],

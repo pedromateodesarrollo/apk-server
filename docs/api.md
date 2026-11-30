@@ -427,6 +427,7 @@ Manda un correo de prueba a quien lo pide. Si el servidor no lo acepta, `502` co
 | 409 | `mudanza_hub` | El APK no pregunta al hub de `mudanza`. |
 | 409 | `mudanza_sin_apk` | El hub de `mudanza` no sirve ese mismo APK: publícalo allá primero. |
 | 400 | `aviso_minutos` | Fuera de 0–240. |
+| 400 | `firma_invalida` | La firma no es un SHA-256 en hex (64 caracteres). |
 | 409 | `firma_distinta` | El APK está firmado con otra llave: los equipos no podrían actualizar. |
 | 409 | `build_repetida` | Esa build ya está publicada con otro APK. |
 | 410 | `retirada` | Se pidió el APK de una versión retirada. |
