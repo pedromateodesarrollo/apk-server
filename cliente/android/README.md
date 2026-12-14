@@ -147,6 +147,15 @@ notificación «se actualizó — toca para abrirla» (pantalla completa si la
 pantalla está apagada) con el botón «Que se abra sola». Antes de Android 10 abre
 directo. Una vez, al iniciar, una notificación dice que se active el permiso.
 
+**Desde 0.8.0 la biblioteca no declara `SYSTEM_ALERT_WINDOW` ni
+`USE_FULL_SCREEN_INTENT`**: junto a `REQUEST_INSTALL_PACKAGES`, Play Protect
+bloquea la app como dañina (visto el 2026-11-06 en un Samsung S24). La app que
+quiera abrirse sola lo declara en su propio manifiesto
+(`<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />`);
+sin él queda la notificación y no se pide el permiso. Un equipo con Mande (el
+asistente de voz) no lo necesita: Mande reabre las apps con este actualizador que
+se actualizaron estando delante.
+
 El permiso lo da la persona en Ajustes; no hay forma de concedérselo desde la
 app. `ApkServer.de(ctx).reabreSola` dice si lo tiene y
 `pedirReabrirSola(context)` abre la pantalla de Ajustes. Se apaga con
@@ -172,7 +181,9 @@ cierra antes), `dialogo` (salió la pantalla del sistema), `confirmar`,
 
 Permisos: `INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `POST_NOTIFICATIONS`
 (desde Android 13 lo concede la persona; sin él la app se actualiza igual),
-`REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, `SYSTEM_ALERT_WINDOW` y `USE_FULL_SCREEN_INTENT` (reabrir la app). Además, un
+`REQUEST_INSTALL_PACKAGES` y `UPDATE_PACKAGES_WITHOUT_USER_ACTION` (no
+`SYSTEM_ALERT_WINDOW` ni `USE_FULL_SCREEN_INTENT` desde 0.8.0: ver «Que la app
+se reabra sola»). Además, un
 receptor del resultado de la instalación, otro de `MY_PACKAGE_REPLACED`, la
 pantalla transparente que abre la notificación y un proveedor de solo lectura
 que le pasa el APK al instalador del sistema. Ninguno exportado.

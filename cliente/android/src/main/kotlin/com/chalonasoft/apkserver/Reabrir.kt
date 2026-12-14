@@ -70,7 +70,7 @@ internal object Reabrir {
             ?.putExtra(EXTRA, true)
 
     /** ¿Se puede abrir la app sola, sin tocar nada? Antes de Android 10 siempre; después, con «Mostrar sobre otras apps». */
-    fun puedeSola(ctx: Context): Boolean = Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(ctx)
+    fun puedeSola(ctx: Context): Boolean = Build.VERSION.SDK_INT < 29 || (declaraVentana(ctx) && Settings.canDrawOverlays(ctx))
 
     /** Anota que, al terminar de instalar, la app tiene que volver a abrirse. */
     fun marcar(ctx: Context, ajustes: Ajustes) {
@@ -196,10 +196,13 @@ internal object Reabrir {
             .setContentText("Toca para abrirla.")
             .setContentIntent(abrir)
             .setAutoCancel(true)
-        if (Build.VERSION.SDK_INT >= 34 && gestor(ctx).canUseFullScreenIntent() || Build.VERSION.SDK_INT in 29..33) {
+        val pantallaCompleta = if (Build.VERSION.SDK_INT >= 34) gestor(ctx).canUseFullScreenIntent()
+        else Build.VERSION.SDK_INT < 29 || ctx.checkSelfPermission(android.Manifest.permission.USE_FULL_SCREEN_INTENT) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (pantallaCompleta) {
             b.setFullScreenIntent(abrir, true)
         }
-        if (conAccionPermiso && Build.VERSION.SDK_INT >= 29) {
+        if (conAccionPermiso && Build.VERSION.SDK_INT >= 29 && declaraVentana(ctx)) {
             val permiso = PendingIntent.getActivity(ctx, 2, pantallaPermiso(ctx), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             @Suppress("DEPRECATION")
             b.addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Que se abra sola", permiso).build())
@@ -209,7 +212,7 @@ internal object Reabrir {
 
     /** La pantalla de Ajustes de «Mostrar sobre otras apps» para esta app. */
     fun pedirPermiso(desde: Context) {
-        if (Build.VERSION.SDK_INT < 29) return
+        if (Build.VERSION.SDK_INT < 29 || !declaraVentana(desde)) return
         runCatching { desde.startActivity(pantallaPermiso(desde)) }
     }
 
@@ -245,8 +248,8 @@ internal object Reabrir {
      */
     fun avisarPermiso(ctx: Context, ajustes: Ajustes) {
         if (!ajustes.reabrir || !ajustes.avisarReabrirSola || puedeSola(ctx) || entrada(ctx) == null) return
-        // La app quitó el permiso de su manifiesto (`tools:node="remove"`, por
-        // Play Protect): Ajustes no lo ofrece, no se pide.
+        // La app no declara el permiso (desde 0.8.0 la biblioteca no lo trae):
+        // Ajustes no lo ofrece, no se pide.
         if (!declaraVentana(ctx)) return
         val p = prefs(ctx)
         if (p.getBoolean(AVISO_PERMISO, false) || !puedePublicar(ctx)) return

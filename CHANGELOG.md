@@ -2,6 +2,15 @@
 
 Las versiones siguen [SemVer](https://semver.org/lang/es/).
 
+## 0.8.0 — 2026-12-14
+
+* **Android: la biblioteca ya no declara `SYSTEM_ALERT_WINDOW` ni
+  `USE_FULL_SCREEN_INTENT`.** Junto a `REQUEST_INSTALL_PACKAGES`, Play Protect
+  bloquea la app como dañina. Una app que quiera volver a abrirse sola tras
+  actualizarse declara `SYSTEM_ALERT_WINDOW` en su manifiesto; sin él queda la
+  notificación «se actualizó — toca para abrirla» y nunca se pide el permiso.
+  Las apps que lo quitaban con `tools:node="remove"` pueden dejarlo (no estorba).
+
 ## 0.7.0 — 2026-11-30
 
 * **Hub: personas acotadas a unas apps**, como las llaves (`apps` en
